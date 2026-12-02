@@ -177,6 +177,7 @@ function load(){
  d.wo.forEach(w=>w.exercises.forEach(fx));if(d.active)d.active.exercises.forEach(fx);
  if(d.active)d.active.exercises.forEach(e=>{if(e.type==='k'&&e.sets.length>1)e.sets=[e.sets.find(s=>KF.some(f=>num(s[f])>0))||e.sets[0]]});
  if(!d.ppl6){d.tpl=d.tpl.filter(t=>t.items.length);addPPL(d);d.ppl6=1}
+ if(!d.ppl3){toPPL3(d);d.ppl3=1}
  return d;
 }
 /* ---------- 6 кунлик PPL дастури ---------- */
@@ -199,6 +200,32 @@ function addPPL(d){
   });
   d.tpl.push({id:uid(),name,days:[day],items});
  });
+}
+/* ---------- 3 кунлик PPL дастури (Душанба, Чоршанба, Жума) ---------- */
+// A кунлари асос, 4 та машқ B кунлардан олинди
+// [ном, кун, эски тўплам, машқлар, алмаштиришлар [эски машқ → янги машқ]]
+const PPL3=[
+ ['Push',1,'Push A (кучга)',[['Barbell Bench Press','w',4,'6–8',1],['Incline Dumbbell Press','w',3,'8–10',1],['Seated Dumbbell Shoulder Press','w',3,'8–10'],['Dumbbell Lateral Raise','w',3,'12–15'],['Cable Chest Fly','w',3,'12–15'],['Overhead Dumbbell Triceps Extension','w',3,'12']],[['Dips','Cable Chest Fly'],['Cable Triceps Pushdown','Overhead Dumbbell Triceps Extension']]],
+ ['Pull',3,'Pull A (кучга)',[['Pull-Ups','r',4,'6–8',1],['Barbell Bent-Over Row','w',4,'6–8',1],['Seated Cable Row','w',3,'10'],['Face Pull','w',3,'12–15'],['Incline Dumbbell Curl','w',3,'12'],['Hammer Curl','w',3,'10–12']],[['Barbell Curl','Incline Dumbbell Curl']]],
+ ['Legs',5,'Legs A (кучга)',[['Barbell Back Squat','w',4,'6–8',1],['Romanian Deadlift','w',3,'8–10',1],['Leg Press','w',3,'10–12'],['Lying Leg Curl','w',3,'12'],['Standing Calf Raise','w',4,'12–15'],['Hanging Leg Raise','r',3,'12']],[['Plank','Hanging Leg Raise']]]
+];
+const exByName=(d,n)=>d.ex.find(x=>x.name.toLowerCase()===n.toLowerCase());
+function exOrNew(d,[n,type,,,big]){let e=exByName(d,n);if(!e){e={id:uid(),name:n,type,rest:type==='t'?60:big?150:75};d.ex.push(e)}return e}
+// 6 кунликдан 3 кунликка: A тўпламлари жойида янгиланади (қолган ўзгаришлари сақланади), B тўпламлари кундан бўшатилади
+function toPPL3(d){
+ PPL3.forEach(([name,day,old,list,swaps])=>{
+  if(d.tpl.some(t=>t.name===name))return;
+  const t=d.tpl.find(x=>x.name===old);
+  if(!t){d.tpl.push({id:uid(),name,days:[day],items:list.map(s=>({exId:exOrNew(d,s).id,n:s[2],r:s[3]}))});return}
+  swaps.forEach(([from,to])=>{
+   const s=list.find(x=>x[0]===to),e=exOrNew(d,s),f=exByName(d,from),it={exId:e.id,n:s[2],r:s[3]};
+   const k=f?t.items.findIndex(i=>i.exId===f.id):-1,has=t.items.some(i=>i.exId===e.id);
+   if(k>=0){if(has)t.items.splice(k,1);else t.items[k]=it}else if(!has)t.items.push(it);
+  });
+  t.name=name;t.days=[day];
+ });
+ const B=PPL.slice(3).map(p=>p[0]);
+ d.tpl.forEach(t=>{if(B.includes(t.name))t.days=[]});
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('⚠️ Хотира тўлди — баъзи расмларни ўчиринг')}}
 let S=load();
@@ -250,7 +277,7 @@ function rToday(){
   const last=S.wo[S.wo.length-1];
   const td=new Date().getDay(),tl=S.tpl.filter(t=>t.items.length);
   const tod=tl.filter(t=>t.days.includes(td)),oth=tl.filter(t=>!t.days.includes(td));
-  m.innerHTML=`${tod.length?`<div class="mu sm" style="margin:2px 2px 8px;font-weight:700">БУГУН — ${WD[td].toUpperCase()}</div>${tod.map(t=>tplCard(t,true)).join('')}`:''}
+  m.innerHTML=`${tod.length?`<div class="mu sm" style="margin:2px 2px 8px;font-weight:700">БУГУН — ${WD[td].toUpperCase()}</div>${tod.map(t=>tplCard(t,true)).join('')}`:tl.some(t=>t.days.length)?`<div class="mu sm" style="margin:2px 2px 8px;font-weight:700">БУГУН — ${WD[td].toUpperCase()} · ДАМ ОЛИШ КУНИ</div>`:''}
   ${oth.length?`<div class="mu sm" style="margin:6px 2px 8px;font-weight:700">${tod.length?'БОШҚА ТЎПЛАМЛАР':'ТЎПЛАМЛАР'}</div>${oth.map(t=>tplCard(t,false)).join('')}`:''}
   ${!tl.length?'<div class="card mu sm">Машқлар тўпламини «Тўпламлар» бўлимида олдиндан яратиб қўйинг. Кейин шу ердан бир босишда бошлайсиз.</div>':''}
   <button class="btn" data-a="start">+ Бўш машғулот бошлаш</button>
@@ -329,9 +356,9 @@ function startTpl(id){
 
 /* ---------- Тўпламлар ---------- */
 function rTpl(){
- const noPPL=PPL.some(([n])=>!S.tpl.some(t=>t.name===n));
+ const noPPL=PPL3.some(([n])=>!S.tpl.some(t=>t.name===n));
  $('#main').innerHTML=`<button class="btn p" data-a="tnew">+ Янги тўплам</button>
- ${noPPL?'<button class="btn" data-a="ppl">+ 6 кунлик PPL дастурини қўшиш</button>':''}
+ ${noPPL?'<button class="btn" data-a="ppl">+ 3 кунлик PPL дастурини қўшиш</button>':''}
  ${S.tpl.map(t=>{const it=tplEx(t);return `<div class="card">
   <div class="row" style="margin-bottom:6px"><b class="sp" style="font-size:17px">${esc(t.name)}</b>
    <button class="btn sm" data-a="tedit:${t.id}">✎</button><button class="btn sm d" data-a="tdel:${t.id}">✕</button></div>
@@ -685,7 +712,7 @@ document.addEventListener('click',e=>{
  if(a==='start')startW(null);
  else if(a==='tstart')startTpl(x);
  else if(a==='tnew')tplEdit(null);
- else if(a==='ppl'){addPPL(S);save();render();toast('PPL дастури қўшилди ✓')}
+ else if(a==='ppl'){toPPL3(S);save();render();toast('PPL дастури қўшилди ✓')}
  else if(a==='tedit')tplEdit(x);
  else if(a==='tdel'){const t=S.tpl.find(v=>v.id===x);if(t&&confirm(`«${t.name}» тўплами ўчирилсинми?`)){S.tpl=S.tpl.filter(v=>v.id!==x);save();render()}}
  else if(a==='repeat')startW(S.wo[S.wo.length-1]);
